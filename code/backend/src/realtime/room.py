@@ -57,7 +57,8 @@ def nextRoundState(
     - 连庄（`nextDealer == dealerSeat`）：庄位与局风都不动，圈序不变；
     - 下庄：局风 +1；攒满一圈的 4 个庄次即本圈结束，圈序 +1 且局风回到东风；
     - 圈序超过 `totalCircles` 即本场收场。
-    座位整场只抽一次，换圈不重抽，庄家照座位顺延（北位之后回到东位）。
+    座位默认照座位顺延（北位之后回到东位）；每满 4 圈换座由
+    `shouldRotateSeats` 判定后重新抽座（v1.3.0）。
     """
     if nextDealer == dealerSeat:
         return dealerSeat, roundWind, circleNo, False
@@ -68,6 +69,24 @@ def nextRoundState(
     if nextCircle > max(1, int(totalCircles)):
         return nextDealer, 0, circleNo, True
     return nextDealer, 0, nextCircle, False
+
+
+#: 换圈重抽座的间隔（v1.3.0）：8 圈场在第 5 圈前换一次，12 圈场在第 5、9 圈前各换一次
+SEAT_ROTATE_EVERY_CIRCLES = 4
+
+
+def shouldRotateSeats(circleNo: int) -> bool:
+    """新一圈开局前是否重新抽座（每满 4 圈换一次）。
+
+    `circleNo` 是**即将开始**的圈号：第 1 圈不换（本场首局已抽过座），
+    4 圈场打满即收场（不换），8/12 圈场分别在第 5、9 圈前换座。
+    换座与「局风顺延」解耦：重新抽座后由抽座结果决定东位/庄家。
+    """
+    try:
+        value = int(circleNo)
+    except (TypeError, ValueError):
+        return False
+    return value > 1 and (value - 1) % SEAT_ROTATE_EVERY_CIRCLES == 0
 
 
 # 打满一圈后的收尾宽限期：先让全桌看完最终结算，再广播 room_closed 收连接
@@ -1013,11 +1032,19 @@ class RoomActor:
         logger.info("开桌 room=%s game=%s dealer=%s", self.code, self.game_id, draw["dealer_seat"])
         await self._after(self.engine.start_round())
 
-    async def _apply_seat_draw(self, draw: dict) -> None:
+    async def _apply_seat_draw(
+        self,
+        draw: dict,
+        round_no: int = 1,
+        circle_no: int = 1,
+        rotated: bool = False,
+    ) -> None:
         """按抽座结果重排物理座位，并广播 `event.seats_drawn`。
 
         座位号 0/1/2/3 是物理座位（0 = 东位）；抽座后座位对象整体换位，
         观战绑定按 loginID 跟随，不跟错人（`spectator_counts()` 会重算 target_seat）。
+
+        `rotated=True` 表示这是换圈重抽（v1.3.0），前端据此提示「座位已更换」。
         """
         byLogin = {slot.login_id: slot for slot in self.slots if slot is not None}
         newSlots: list[PlayerSlot | None] = [None, None, None, None]
@@ -1041,11 +1068,80 @@ class RoomActor:
                         for entry in draw["assignments"]
                     ],
                     "dealer_seat": int(draw["dealer_seat"]),
-                    "round_no": 1,
+                    "round_no": int(round_no),
+                    "circle_no": int(circle_no),
+                    "rotated": bool(rotated),
                     "seat_viewer_counts": self.spectator_counts(),
                 },
             )
         )
+
+    async def _rotate_seats_for_circle(self, round_no: int, circle_no: int) -> list[SeatState]:
+        """每满 4 圈、新一圈首局前重新抽座（v1.3.0）。
+
+        复用开局抽座口径（抽风签 + 掷 2 骰定东位/庄家）：
+          - 座位对象整体重排，观战绑定按 loginID 跟随；
+          - 累计分与胡牌次数**跟着人走**，同时落库重排 `mj_game_player`，
+            避免「分留在老座位、换座后记到别人头上」；
+          - 抽座失败（人数不足等）不阻断牌局：沿用原座位继续打，只记日志。
+        返回重排后的座位状态（失败时返回空列表，调用方沿用旧座位）。
+        """
+        engine = self.engine
+        if engine is None:
+            return []
+        oldByLogin = {state.login_id: state for state in engine.seats.values()}
+        try:
+            draw = draw_seats([slot.login_id for slot in self.slots if slot is not None])
+        except EngineError:
+            logger.exception("换圈抽座失败 room=%s circle=%s，沿用原座位", self.code, circle_no)
+            return []
+        winsByLogin: dict[str, int] = {}
+        for seat, count in self.win_counts.items():
+            state = engine.seats.get(int(seat))
+            if state is not None and count:
+                winsByLogin[state.login_id] = winsByLogin.get(state.login_id, 0) + int(count)
+        await self._apply_seat_draw(
+            draw, round_no=round_no, circle_no=circle_no, rotated=True
+        )
+        seats: list[SeatState] = []
+        for slot in self.slots:
+            if slot is None:
+                continue
+            old = oldByLogin.get(slot.login_id)
+            state = SeatState(
+                seat=slot.seat,
+                login_id=slot.login_id,
+                display_name=slot.display_name,
+                color=slot.color,
+            )
+            if old is not None:
+                state.total_score = int(old.total_score)
+            seats.append(state)
+        self.win_counts = {
+            slot.seat: winsByLogin.get(slot.login_id, 0)
+            for slot in self.slots
+            if slot is not None
+        }
+        self.seat_draw = draw
+        if self.game_id is not None:
+            saved = await self._persist(
+                persist.rotate_game_seats,
+                self.game_id,
+                [
+                    (state.seat, state.login_id, state.display_name, state.total_score)
+                    for state in seats
+                ],
+            )
+            if saved is None:
+                await self._notifyWriteFailed()
+        await self.system_chat(
+            f"第 {circle_no} 圈开始，重新抽座："
+            + "、".join(
+                f"{state.display_name}坐{('东', '南', '西', '北')[state.seat]}"
+                for state in seats
+            )
+        )
+        return seats
 
     def _next_dealer_state(self) -> tuple[int, int, int, bool]:
         """结算后下一局的 `(庄家座位, 局风, 圈序, 本场是否结束)`。
@@ -1055,7 +1151,8 @@ class RoomActor:
         局风攒满一圈的 4 个庄次（北位下庄）即本圈结束：
           - 还没打满 `rule.circles_per_game` 圈 → 圈序 +1、局风回到东风；
           - 已经打满 → 本场收场。
-        座位整场只抽一次，换圈不重抽，庄家照座位顺延（北位之后回到东位）。
+        圈内庄家照座位顺延（北位之后回到东位）；每满 4 圈的新圈首局由
+        `_rotate_seats_for_circle` 重新抽座（v1.3.0），庄家由抽座结果决定。
         未结算（`engine.result is None`，如无杠重发）时按换庄算，仅用于兜底。
         """
         engine = self.engine
@@ -1109,12 +1206,24 @@ class RoomActor:
         # 局号照常 +1（历史一局一条记录），庄家与局风由结算决定：连庄保持、下庄顺延。
         # 无杠重发在同一局内由引擎自行处理（不发 game.next），因此这里只推进局号。
         roundNo = self.engine.round_no + 1
-        self.dealer_continue = dealerSeat == int(self.engine.dealer_seat)
+        previousDealer = int(self.engine.dealer_seat)
+        seatsForNext = list(self.engine.seats.values())
+        rotated = False
+        # v1.3.0：每满 4 圈换座（8 圈场第 5 圈前、12 圈场第 5/9 圈前）。
+        # 重新抽座后庄家是抽座定下的东位，不再沿用「下家顺延」。
+        if circleNo > self.circle_no and shouldRotateSeats(circleNo):
+            rotatedSeats = await self._rotate_seats_for_circle(roundNo, circleNo)
+            if rotatedSeats:
+                seatsForNext = rotatedSeats
+                dealerSeat = 0
+                roundWind = 0
+                rotated = True
+        self.dealer_continue = (not rotated) and dealerSeat == previousDealer
         self.circle_no = circleNo
         self.engine = registry.create_engine(
             self.rule_family_code or "generic",
             self.rule,
-            list(self.engine.seats.values()),
+            seatsForNext,
             round_no=roundNo,
             dealer_seat=dealerSeat,
             round_wind=roundWind,

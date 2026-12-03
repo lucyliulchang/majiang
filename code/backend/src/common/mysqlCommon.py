@@ -1431,6 +1431,60 @@ def update_mj_game_player_score(gameID, seatNo, delta):
     return result
 
 
+def rotate_mj_game_player_seats(gameID, seats):
+    """换圈重抽座（v1.3.0）：按 loginID 把座位与累计分重排到新座位（事务由调用方控制）。
+
+    `seats` 为 `[(seatNo, loginID, displayName, totalScore)]`，totalScore 用**绝对值**写回
+    （内存累计分是权威），保证「分跟人走、不留在老座位」。
+
+    唯一键 `gameSeatKey = gameID_seatNo` 不允许两人直接互换 seatNo，
+    因此先把本场各行改成临时键 `T<recID>`，再逐行写回新座位；任一行失败返回 -1，
+    由调用方的事务整体回滚，不会留下「一半人换座」的半成品。
+    """
+    gameID = toIntSafe(gameID)
+    if gameID <= 0:
+        return -1
+    now = misc.getTime()
+    result = 0
+    try:
+        released = mysqlDB.executeWrite(
+            ("UPDATE %s SET gameSeatKey = CONCAT('T', recID) WHERE gameID = %%s")
+            % MJ_GAME_PLAYER_TABLE,
+            (gameID,),
+        )
+        if released < 0:
+            return -1
+        for seatNo, loginID, displayName, totalScore in seats:
+            seatNo = toIntSafe(seatNo)
+            affected = mysqlDB.executeWrite(
+                (
+                    "UPDATE %s SET seatNo = %%s, gameSeatKey = %%s, displayName = %%s, "
+                    "totalScore = %%s, modifyYMDHMS = %%s "
+                    "WHERE gameID = %%s AND loginID = %%s AND (delFlag = '0' OR delFlag IS NULL)"
+                )
+                % MJ_GAME_PLAYER_TABLE,
+                (
+                    seatNo,
+                    f"{gameID}_{seatNo}",
+                    (displayName or "")[:40],
+                    toIntSafe(totalScore),
+                    now,
+                    gameID,
+                    loginID,
+                ),
+            )
+            if affected <= 0:
+                return -1
+            result += affected
+    except DBUnavailableError:
+        raise
+    except Exception as e:
+        if _DEBUG:
+            _LOG.error("rotate_mj_game_player_seats:%s", e)
+        result = -1
+    return result
+
+
 def delete_mj_soft(tableName, recID, modifyID = ""):
     """软删：SET delFlag='1'（不物理删除）；表名只接受 TABLE_NAME_SET 内的常量。
 

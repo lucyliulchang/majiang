@@ -115,7 +115,7 @@ export interface RuleConfig {
   dealer_continue_on_draw: boolean
   /** 一圈的局数（固定 4 个庄次） */
   rounds_per_game: number
-  /** 一场几圈（v1.1.0）：1/2/4/8，默认 4；老配置缺省按 4 处理 */
+  /** 一场几圈（v1.1.0）：1/2/4/8/12，默认 4；老配置缺省按 4 处理 */
   circles_per_game?: number
   claim_window_seconds: number
 }

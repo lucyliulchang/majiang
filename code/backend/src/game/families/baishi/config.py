@@ -141,7 +141,7 @@ class RuleConfig(_StrictModel):
         if self.rounds_per_game != ROUNDS_PER_GAME:
             raise ValueError("一圈固定 4 个庄次（北位下庄结束），每圈局数不支持自定义")
         if self.circles_per_game not in ALLOWED_CIRCLES_PER_GAME:
-            raise ValueError("一场圈数只能选 1、2、4 或 8 圈")
+            raise ValueError("一场圈数只能选 1、2、4、8 或 12 圈")
         if not 3 <= self.claim_window_seconds <= 30:
             raise ValueError("碰杠胡询问窗口必须在 3-30 秒之间")
         if not self.fan_table:

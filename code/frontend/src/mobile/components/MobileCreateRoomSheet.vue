@@ -27,7 +27,7 @@ const name = ref('')
 const loading = ref(true)
 const saving = ref(false)
 /** 一场几圈（v1.1.0）：每圈固定 4 个庄次，默认 4 圈，开桌时可按桌覆盖 */
-const CIRCLE_OPTIONS = [1, 2, 4, 8]
+const CIRCLE_OPTIONS = [1, 2, 4, 8, 12]
 const circles = ref(4)
 const circlesTouched = ref(false)
 
@@ -250,7 +250,7 @@ async function submit(): Promise<void> {
       <div v-if="!loading">
         <div class="mb-2 flex items-center justify-between gap-2">
           <span class="text-[12px] text-ink-300/85">打几圈</span>
-          <span class="text-[10px] text-ink-300/60">每圈 4 个庄次，连庄会多打</span>
+          <span class="text-[10px] text-ink-300/60">每圈 4 个庄次，连庄会多打；每满 4 圈重新抽座</span>
         </div>
         <div class="mj-hscroll -mx-1 flex gap-1.5 px-1 pb-1">
           <button
@@ -276,7 +276,7 @@ async function submit(): Promise<void> {
         <p class="leading-relaxed">
           {{ ruleDetail.fanMode }}，命中 {{ ruleDetail.fanCount }} 个可选番种；{{ ruleDetail.tingHint }}；每圈
           {{ ruleDetail.rounds }} 个庄次，本桌 {{ circles }} 圈（计划
-          {{ (Number(ruleDetail.rounds) || 4) * circles }} 局）。
+          {{ (Number(ruleDetail.rounds) || 4) * circles }} 局）<template v-if="circles >= 8">，每满 4 圈重新抽座</template>。
         </p>
       </div>
     </div>

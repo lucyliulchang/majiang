@@ -22,7 +22,7 @@ watch(
   () => cfg.value.circles_per_game,
   (value) => {
     const circles = Number(value)
-    if (![1, 2, 4, 8].includes(circles)) cfg.value.circles_per_game = 4
+    if (![1, 2, 4, 8, 12].includes(circles)) cfg.value.circles_per_game = 4
   },
   { immediate: true }
 )
@@ -161,9 +161,11 @@ function patternActive(id: string): boolean {
             <option :value="2">2 圈（约 8 局）</option>
             <option :value="4">4 圈（约 16 局，默认）</option>
             <option :value="8">8 圈（约 32 局）</option>
+            <option :value="12">12 圈（约 48 局）</option>
           </select>
           <span class="mt-1 block text-[11px] text-ink-300/55">
-            每圈固定 {{ config.rounds_per_game }} 个庄次（东西南北各坐一次）；庄家胡牌连庄会让实际局数更多
+            每圈固定 {{ config.rounds_per_game }} 个庄次（东西南北各坐一次）；庄家胡牌连庄会让实际局数更多；
+            8/12 圈场每满 4 圈重新抽座
           </span>
         </label>
 

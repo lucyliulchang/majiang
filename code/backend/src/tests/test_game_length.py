@@ -1,7 +1,7 @@
 """一场时长（v1.1.0）：默认 4 圈 × 每圈 4 个庄次，开桌时可按桌覆盖圈数。
 
 覆盖三块：
-- 规则配置：`circles_per_game` 默认 4、只允许 1/2/4/8，进 brief；
+- 规则配置：`circles_per_game` 默认 4、只允许 1/2/4/8/12，进 brief；
 - 纯函数 `nextRoundState`：连庄不动、下庄推进、圈满换圈、打满圈数收场；
 - 引擎/开桌：引擎带圈序，开桌覆盖只改本次快照、不动模板。
 """
@@ -13,7 +13,12 @@ from game.families.generic.config import (
     CIRCLES_PER_GAME,
     RuleConfig,
 )
-from realtime.room import ROUNDS_PER_CIRCLE, nextRoundState
+from realtime.room import (
+    ROUNDS_PER_CIRCLE,
+    SEAT_ROTATE_EVERY_CIRCLES,
+    nextRoundState,
+    shouldRotateSeats,
+)
 
 
 # ---------------- 规则配置 ----------------
@@ -98,6 +103,34 @@ def test_four_circle_game_is_sixteen_dealer_turns_without_continue():
         if finished:
             break
     assert (rounds, circle) == (16, 4)
+
+
+def test_twelve_circle_game_is_forty_eight_dealer_turns_without_continue():
+    wind = 0
+    circle = 1
+    dealer = 0
+    rounds = 0
+    while True:
+        rounds += 1
+        dealer, wind, circle, finished = nextRoundState(dealer, wind, circle, (dealer + 1) % 4, 4, 12)
+        if finished:
+            break
+    assert (rounds, circle) == (48, 12)
+
+
+# ---------------- 换圈重抽座（v1.3.0） ----------------
+
+
+def test_rotate_seats_every_four_circles():
+    """8 圈场在第 5 圈前换一次，12 圈场在第 5、9 圈前各换一次；1–4 圈不换。"""
+    assert SEAT_ROTATE_EVERY_CIRCLES == 4
+    assert [n for n in range(1, 13) if shouldRotateSeats(n)] == [5, 9]
+
+
+def test_rotate_seats_ignores_invalid_circle():
+    assert shouldRotateSeats(0) is False
+    assert shouldRotateSeats(-1) is False
+    assert shouldRotateSeats("x") is False
 
 
 def test_default_total_circles_is_four_without_config_field():

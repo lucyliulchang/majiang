@@ -120,13 +120,33 @@ interface WinStat {
 
 const EMPTY_WIN_STAT: WinStat = { total: 0, selfDraw: 0, discard: 0, robKong: 0 }
 
-const winStats = computed<Record<number, WinStat>>(() => {
-  const result: Record<number, WinStat> = {}
+type HistoryRound = GameDetail['rounds'][number]
+
+/**
+ * 本局座位 → 人：v1.3.0 起 8/12 圈场每满 4 圈换座，
+ * `players` 只保留最终座位，历史局必须按当桌 `final_hands`（含 seat + login_id）映射；
+ * 老场次没有 final_hands 时回退 players（座位全程不变，映射仍正确）。
+ */
+function seatLoginOfRound(round: HistoryRound, seat: number): string {
+  const hand = round.final_hands?.find((item) => item.seat === seat)
+  if (hand?.login_id) return hand.login_id
+  return detail.value?.players.find((player) => player.seat === seat)?.login_id || ''
+}
+
+function seatNameOfRound(round: HistoryRound, seat: number): string {
+  const hand = round.final_hands?.find((item) => item.seat === seat)
+  if (hand?.display_name) return hand.display_name
+  return detail.value?.players.find((player) => player.seat === seat)?.display_name || ''
+}
+
+const winStats = computed<Record<string, WinStat>>(() => {
+  const result: Record<string, WinStat> = {}
   for (const round of detail.value?.rounds || []) {
     if (round.winner_seat === null || round.winner_seat === undefined) continue
-    const seat = round.winner_seat
-    if (!result[seat]) result[seat] = { total: 0, selfDraw: 0, discard: 0, robKong: 0 }
-    const entry = result[seat]
+    const loginId = seatLoginOfRound(round, round.winner_seat)
+    if (!loginId) continue
+    if (!result[loginId]) result[loginId] = { total: 0, selfDraw: 0, discard: 0, robKong: 0 }
+    const entry = result[loginId]
     entry.total += 1
     if (round.win_type === 'self_draw') entry.selfDraw += 1
     else if (round.win_type === 'rob_kong') entry.robKong += 1
@@ -135,12 +155,12 @@ const winStats = computed<Record<number, WinStat>>(() => {
   return result
 })
 
-function winStatOf(seat: number): WinStat {
-  return winStats.value[seat] || EMPTY_WIN_STAT
+function winStatOf(player: { login_id: string }): WinStat {
+  return winStats.value[player.login_id] || EMPTY_WIN_STAT
 }
 
-function winDetailText(seat: number): string {
-  const stat = winStatOf(seat)
+function winDetailText(player: { login_id: string }): string {
+  const stat = winStatOf(player)
   const parts: string[] = []
   if (stat.selfDraw) parts.push(`自摸 ${stat.selfDraw}`)
   if (stat.discard) parts.push(`点炮 ${stat.discard}`)
@@ -320,12 +340,12 @@ function closeDetail(): void {
             <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-[9px] text-ink-300/60">
               <span>
                 胡牌
-                <span class="font-num text-[10px] font-semibold" :class="winStatOf(player.seat).total ? 'text-gold-300' : 'text-ink-300/50'">
-                  {{ winStatOf(player.seat).total }}
+                <span class="font-num text-[10px] font-semibold" :class="winStatOf(player).total ? 'text-gold-300' : 'text-ink-300/50'">
+                  {{ winStatOf(player).total }}
                 </span>
                 次
               </span>
-              <span v-if="winDetailText(player.seat)" class="text-ink-300/45">{{ winDetailText(player.seat) }}</span>
+              <span v-if="winDetailText(player)" class="text-ink-300/45">{{ winDetailText(player) }}</span>
             </p>
           </div>
         </div>
@@ -350,7 +370,7 @@ function closeDetail(): void {
               <p class="min-w-0 truncate text-[12px] text-cream-100">
                 第 {{ round.round_no }} 局 ·
                 <span v-if="round.winner_seat !== null">
-                  {{ detail.players.find((p) => p.seat === round.winner_seat)?.display_name }}
+                  {{ seatNameOfRound(round, round.winner_seat) }}
                   {{ winTypeText(round.win_type) }}
                   <span v-if="round.winning_tile_name" class="text-ink-300/70">（{{ round.winning_tile_name }}）</span>
                 </span>
@@ -401,7 +421,7 @@ function closeDetail(): void {
                 :key="index"
                 :class="delta >= 0 ? 'text-jade-400' : 'text-vermilion-400'"
               >
-                {{ detail.players.find((p) => p.seat === index)?.display_name }}
+                {{ seatNameOfRound(round, index) }}
                 {{ delta > 0 ? '+' : '' }}{{ delta }}
               </span>
             </div>

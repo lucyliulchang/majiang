@@ -268,6 +268,11 @@ export const useGameStore = defineStore('game', () => {
       case 'event.seats_drawn':
         // 新一场开桌：收起上一场的整场结算层
         finished.value = null
+        // v1.3.0：每满 4 圈换座，明确提示一次，避免家人以为座位排错了
+        if (data.rotated) {
+          const circleNo = Number(data.circle_no || 0)
+          flash(`第 ${circleNo} 圈开始，重新抽座，座位已更换`, 'info')
+        }
         break
       case 'event.room_closed':
         // 房主结束了牌局并关房：断掉连接（不重连），停在结算层由玩家自己回大厅

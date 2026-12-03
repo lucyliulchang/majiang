@@ -23,10 +23,11 @@ logger = logging.getLogger("mahjong.rule.generic")
 
 _SLUG = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
-# 一圈固定 4 个庄次（北位下庄即圈结束，03 §3.4）；一场默认 4 圈，开桌可选 1/2/4/8 圈
+# 一圈固定 4 个庄次（北位下庄即圈结束，03 §3.4）；一场默认 4 圈，开桌可选 1/2/4/8/12 圈
+# v1.3.0：8/12 圈场每满 4 圈重新抽座（房间层 `_rotate_seats_for_circle`）
 ROUNDS_PER_GAME = 4
 CIRCLES_PER_GAME = 4
-ALLOWED_CIRCLES_PER_GAME = (1, 2, 4, 8)
+ALLOWED_CIRCLES_PER_GAME = (1, 2, 4, 8, 12)
 
 # 已作废的配置项：旧模板里可能残留，加载时忽略并记 warning（03 §4.1 注）
 LEGACY_KEYS = ("dealer_continue_on_win", "dealer_continue_on_draw")
@@ -226,7 +227,7 @@ class RuleConfig(_StrictModel):
         if self.rounds_per_game != ROUNDS_PER_GAME:
             raise ValueError("一圈固定 4 个庄次（北位下庄结束），每圈局数不支持自定义")
         if self.circles_per_game not in ALLOWED_CIRCLES_PER_GAME:
-            raise ValueError("一场圈数只能选 1、2、4 或 8 圈")
+            raise ValueError("一场圈数只能选 1、2、4、8 或 12 圈")
         if not 3 <= self.claim_window_seconds <= 30:
             raise ValueError("碰杠胡询问窗口必须在 3-30 秒之间")
 

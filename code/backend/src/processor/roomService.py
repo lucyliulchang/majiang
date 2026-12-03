@@ -264,7 +264,7 @@ def listMessages(loginID: str, roomID: int, limit: int = 50) -> list[dict]:
 # ---------------------------------------------------------------- 写入
 
 
-ALLOWED_CIRCLES = (1, 2, 4, 8)
+ALLOWED_CIRCLES = (1, 2, 4, 8, 12)
 
 
 def _applyCirclesOverride(snapshot: dict, circles: int | None) -> None:
@@ -273,7 +273,7 @@ def _applyCirclesOverride(snapshot: dict, circles: int | None) -> None:
         return
     value = int(circles)
     if value not in ALLOWED_CIRCLES:
-        raise _err("RULE_CIRCLES_INVALID", "一场圈数只能选 1、2、4 或 8 圈")
+        raise _err("RULE_CIRCLES_INVALID", "一场圈数只能选 1、2、4、8 或 12 圈")
     config = snapshot.get("config")
     if isinstance(config, dict):
         config["circles_per_game"] = value
@@ -295,7 +295,7 @@ def createRoom(
     校验顺序：成员 → 模板可见/启用 → 族就绪 → 规则可解析 → 圈数覆盖 → 生成邀请码 → 一个事务写房。
     任何一步失败都在写库之前抛出，`mj_room` 不会留下半条记录。
 
-    `circles`（v1.1.0）：一场几圈，可选 1/2/4/8；不传则沿用模板默认（4 圈）。
+    `circles`（v1.1.0）：一场几圈，可选 1/2/4/8/12；不传则沿用模板默认（4 圈）。
     圈数只覆盖本次开桌的快照，不改模板本身。
     """
     _assertMember(loginID, familyID, requireEnabled=True)

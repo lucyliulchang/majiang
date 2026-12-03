@@ -134,6 +134,26 @@ def save_round(gameID: int, familyID: int, settled) -> int:
     return recID
 
 
+def rotate_game_seats(gameID: int, seats: list[tuple[int, str, str, int]]) -> int:
+    """换圈重抽座（v1.3.0）：把 `mj_game_player` 的座位重排成当前抽座结果。
+
+    `seats` 为 `(seatNo, loginID, displayName, totalScore)`；累计分跟人走，
+    避免换座后下一局的分记到「老座位」那个人头上。
+    """
+    if not gameID:
+        return 0
+    with mysqlCommon.transaction():
+        affected = mysqlCommon.rotate_mj_game_player_seats(gameID, seats)
+        if affected <= 0:
+            raise _writeFailed("换座")
+    logger.info(
+        "换座落库 game=%s seats=%s",
+        gameID,
+        [(seat, loginID) for seat, loginID, _, _ in seats],
+    )
+    return affected
+
+
 def close_game(gameID: int) -> None:
     """结束一场：FINISHED + endedYMDHMS。不存在时静默（重复调用幂等）。"""
     if not gameID:
