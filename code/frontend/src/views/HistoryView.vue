@@ -4,6 +4,7 @@ import { CalendarClock, ChartLine, Loader2, Trophy, X } from 'lucide-vue-next'
 
 import AppHeader from '../components/AppHeader.vue'
 import Sparkline from '../components/Sparkline.vue'
+import SettleUpList from '../components/table/SettleUpList.vue'
 import Tile from '../components/table/Tile.vue'
 import { api } from '../api/http'
 import { useToast } from '../composables/useToast'
@@ -358,6 +359,8 @@ async function openDetail(id: number): Promise<void> {
               </p>
             </div>
           </div>
+
+          <SettleUpList :transfers="detail.transfers" class="mb-4" />
 
           <div
             v-if="detail.rule_snapshot"

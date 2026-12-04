@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ArrowRight, Trophy } from 'lucide-vue-next'
 
-import type { FinalHand, RoundResult, RoundWinner, SeatView } from '../../types'
+import type { RoundResult, RoundWinner, SeatView } from '../../types'
 import { winTileRefOf } from '../../utils/finalHand'
 import { tileName } from '../../utils/tile'
 import Tile from './Tile.vue'
@@ -98,30 +98,20 @@ function isDealer(seat: number | null | undefined): boolean {
   return props.dealerSeat !== null && seat !== null && seat !== undefined && seat === props.dealerSeat
 }
 
-// ---- 胡牌手牌：每个赢家一块（暗牌 + 副露，点炮/抢杠的胡张已并入暗牌） ----
-function handOf(seat: number): FinalHand | null {
-  const hands = props.result.final_hands || []
-  if (!hands.length) return null
-  return hands.find((hand) => hand.seat === seat) || null
-}
-
+// ---- 终局手牌：四家都回放（暗牌 + 副露，点炮/抢杠的胡张已并入赢家暗牌） ----
 /**
- * 每位赢家的手牌快照 + 胡张落点：
+ * 每家的终局手牌 + 胡张落点：
  * 胡张优先用后端 `winning_tile_index`，旧局缺该字段时回退「暗牌中最后一张同值牌」。
+ * 按座位升序排，四家都在，赢家额外带番数徽标。
  */
-const winnerHands = computed(() =>
-  winners.value.flatMap((winner) => {
-    const hand = handOf(winner.seat)
-    if (!hand) return []
-    return [
-      {
-        winner,
-        hand,
-        ref: winTileRefOf(hand),
-        tileCount: hand.concealed.length + hand.melds.reduce((sum, meld) => sum + meld.tiles.length, 0),
-      },
-    ]
-  })
+const handRows = computed(() =>
+  [...(props.result.final_hands || [])]
+    .sort((a, b) => a.seat - b.seat)
+    .map((hand) => ({
+      hand,
+      ref: winTileRefOf(hand),
+      winner: winners.value.find((item) => item.seat === hand.seat) || null,
+    }))
 )
 
 /** 一家本局收/付的杠分（番分之外的加减分） */
@@ -163,55 +153,61 @@ function signed(value: number): string {
         </div>
       </div>
 
-      <!-- 胡牌手牌：每位赢家一块（暗牌 + 副露）；胡张带金色「胡」角标，副露按组分开 -->
-      <template v-for="entry in winnerHands" :key="`hand-${entry.winner.seat}`">
-        <div class="mt-4 rounded-xl border border-gold-400/25 bg-gold-400/[0.06] p-3">
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p class="flex min-w-0 items-center gap-1 text-sm text-gold-300">
+      <!-- 终局手牌：四家都回放（暗牌 + 副露）；胡张带金色「胡」角标，赢家名字描金 -->
+      <div v-if="handRows.length" class="mt-4 rounded-xl border border-gold-400/25 bg-gold-400/[0.06] p-3">
+        <p class="mb-2 text-xs text-ink-300/65">终局手牌（点炮/抢杠的胡张已并入赢家手牌）</p>
+        <div class="space-y-1.5">
+          <div
+            v-for="row in handRows"
+            :key="`hand-${row.hand.seat}`"
+            class="flex flex-wrap items-center gap-0.5 rounded-lg px-1.5 py-1"
+            :class="row.winner ? 'bg-gold-400/[0.08]' : ''"
+          >
+            <span class="flex w-[58px] shrink-0 items-center gap-1 sm:w-16">
               <span
-                v-if="isDealer(entry.hand.seat)"
+                v-if="isDealer(row.hand.seat)"
                 class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gold-400 text-[10px] font-bold leading-none text-felt-950"
                 title="庄家"
               >
                 庄
               </span>
-              <span class="truncate">{{ seatName(entry.winner.seat) }} 胡牌手牌（{{ entry.tileCount }} 张）</span>
-              <span class="shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-xs font-normal text-gold-200">
-                {{ entry.winner.win_type === 'self_draw' ? '自摸' : entry.winner.win_type === 'rob_kong' ? '抢杠胡' : '点炮' }}
-                <template v-if="entry.winner.winning_tile !== null">· {{ tileName(entry.winner.winning_tile) }}</template>
-                · {{ entry.winner.fan_total }} 番
+              <span class="truncate text-[11px]" :class="row.winner ? 'text-gold-300' : 'text-ink-300/70'">
+                {{ row.hand.display_name }}
               </span>
-            </p>
-            <p v-if="entry.hand.melds.length" class="text-xs text-ink-300/60">
-              副露 {{ entry.hand.melds.length }} 组
-            </p>
-          </div>
-          <div class="flex flex-wrap items-end gap-1">
+            </span>
             <Tile
-              v-for="(tile, index) in entry.hand.concealed"
+              v-for="(tile, index) in row.hand.concealed"
               :key="`concealed-${index}`"
               :tile="tile"
-              size="sm"
-              :win-tile="index === entry.ref.concealedIndex"
+              size="xs"
+              :win-tile="index === row.ref.concealedIndex"
             />
             <span
-              v-for="(meld, meldIndex) in entry.hand.melds"
+              v-for="(meld, meldIndex) in row.hand.melds"
               :key="`meld-${meldIndex}`"
-              class="ml-1 flex items-end gap-0.5 rounded border border-cream-100/10 bg-felt-950/40 px-0.5 py-0.5"
+              class="ml-1 flex items-center gap-0.5"
             >
               <Tile
                 v-for="(tile, tileIndex) in meld.tiles"
                 :key="`meld-tile-${meldIndex}-${tileIndex}`"
                 :tile="tile"
-                size="sm"
+                size="xs"
                 :mark="meld.claim_tile === tile"
-                :win-tile="meldIndex === entry.ref.meldIndex && tileIndex === entry.ref.meldTileIndex"
+                :win-tile="meldIndex === row.ref.meldIndex && tileIndex === row.ref.meldTileIndex"
               />
             </span>
+            <span
+              v-if="row.winner"
+              class="ml-auto shrink-0 rounded bg-gold-400/15 px-1.5 py-0.5 text-[11px] text-gold-200"
+            >
+              {{ row.winner.win_type === 'self_draw' ? '自摸' : row.winner.win_type === 'rob_kong' ? '抢杠胡' : '点炮' }}
+              <template v-if="row.winner.winning_tile !== null">· {{ tileName(row.winner.winning_tile) }}</template>
+              · {{ row.winner.fan_total }} 番
+            </span>
           </div>
-          <p class="mt-1.5 text-xs text-ink-300/55">左侧是手里暗牌，右侧分组是吃碰杠；带「胡」角标的是胡张</p>
         </div>
-      </template>
+        <p class="mt-1.5 text-[11px] text-ink-300/55">左侧是暗牌，右侧分组是吃碰杠；带「胡」角标的是胡张</p>
+      </div>
 
       <!-- 命中番种：多赢家时逐家列出，谁的番种归谁，别混成一锅 -->
       <div

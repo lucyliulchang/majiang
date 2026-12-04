@@ -12,6 +12,7 @@ from __future__ import annotations
 from common import miscCommon as misc
 from common import mysqlCommon
 from common.bizCommon import BizError
+from game.settle_up import settle_up
 from game.tiles import tile_name
 from processor import familyService
 
@@ -150,6 +151,8 @@ def gameDetail(loginID: str, gameID: int, operatorIsSystemAdmin: bool = False) -
             }
         )
 
+    playerList = [playerOut(row) for row in players]
+
     return {
         "id": int(game.get("recID") or 0),
         "family_code": _text(family, "familyCode"),
@@ -160,7 +163,14 @@ def gameDetail(loginID: str, gameID: int, operatorIsSystemAdmin: bool = False) -
         "status": _text(game, "gameStatus") or "PLAYING",
         "started_at": _iso(_text(game, "startedYMDHMS")),
         "ended_at": _iso(_text(game, "endedYMDHMS")) or None,
-        "players": [playerOut(row) for row in players],
+        "players": playerList,
+        # 整场结清（最大债务抵扣）：按净分现算，老场次也能看到，无需回填
+        "transfers": settle_up(
+            [
+                {"seat": item["seat"], "name": item["display_name"], "total": item["total_score"]}
+                for item in playerList
+            ]
+        ),
         "rounds": rounds,
     }
 

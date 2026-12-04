@@ -6,6 +6,7 @@ import MobileNavBar from '../components/MobileNavBar.vue'
 import MobileSheet from '../components/MobileSheet.vue'
 import MobileTabBar from '../components/MobileTabBar.vue'
 import Sparkline from '../../components/Sparkline.vue'
+import SettleUpList from '../../components/table/SettleUpList.vue'
 import Tile from '../../components/table/Tile.vue'
 import { api } from '../../api/http'
 import { useToast } from '../../composables/useToast'
@@ -349,6 +350,8 @@ function closeDetail(): void {
             </p>
           </div>
         </div>
+
+        <SettleUpList :transfers="detail.transfers" compact class="mb-3" />
 
         <div
           v-if="detail.rule_snapshot"

@@ -421,6 +421,19 @@ export interface ChatMessage {
   user_name?: string
 }
 
+/**
+ * 整场结清的一笔付款（最大债务抵扣）：赢家从大到小收、欠分少的先付。
+ * 由后端按四家净分算好下发，前端只负责显示。
+ */
+export interface SettleTransfer {
+  from_seat: number
+  from_name: string
+  to_seat: number
+  to_name: string
+  /** 正整数，单位与积分一致 */
+  amount: number
+}
+
 export interface GameSummary {
   id: number
   /** 这场牌所属家庭；与当前家庭不同即为客队场次 */
@@ -446,6 +459,8 @@ export interface GameDetail {
   started_at: string
   ended_at: string | null
   players: { seat: number; login_id: string; display_name: string; color: string; total_score: number }[]
+  /** 整场结清（最大债务抵扣）；老接口缺该字段时前端不显示结清块 */
+  transfers?: SettleTransfer[]
   rounds: {
     round_no: number
     dealer_seat: number

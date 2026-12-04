@@ -23,6 +23,7 @@ from common.loggingCommon import get_logger
 from game.engine import EngineError, GameEngine, SeatState, draw_seats
 from game.families import registry
 from game.families.generic.config import CIRCLES_PER_GAME
+from game.settle_up import settle_up
 from game.tiles import tile_name
 from processor import familyService
 from realtime import persist
@@ -1263,7 +1264,14 @@ class RoomActor:
         for entry in scores:
             entry["wins"] = self.win_counts.get(entry["seat"], 0)
         await self.broadcast(
-            make_message("event.game_finished", {"scores": scores, "final": True})
+            make_message(
+                "event.game_finished",
+                {
+                    "scores": scores,
+                    "transfers": settle_up(scores),
+                    "final": True,
+                },
+            )
         )
         await self.push_all()
         await self._persist_closed(self.host_login_id)
@@ -1469,6 +1477,7 @@ class RoomActor:
                 "event.game_finished",
                 {
                     "scores": scores,
+                    "transfers": settle_up(scores),
                     "aborted": True,
                     # 观战管理员收桌时没有座位：ended_by_seat=None，只给昵称
                     "ended_by_seat": slot.seat if slot is not None else None,

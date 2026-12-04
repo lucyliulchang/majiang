@@ -11,6 +11,7 @@ import type {
   JoinRequest,
   LegalAction,
   SeatView,
+  SettleTransfer,
   Snapshot,
   SpectateView,
   ViewerCapability
@@ -31,6 +32,8 @@ export interface Banner {
 export interface GameFinished {
   /** `wins` = 本场胡牌次数（荒庄不计；旧服务端不带该字段时按 0 显示） */
   scores: { seat: number; name: string; total: number; wins?: number }[]
+  /** 整场结清（最大债务抵扣）：赢家从大到小收、欠分少的先付；旧服务端不带该字段 */
+  transfers?: SettleTransfer[]
   /** true = 房主提前收场，未结算的这一局作废 */
   aborted?: boolean
   /** true = 自然打满（本场到此为止，房间随即置 CLOSED） */

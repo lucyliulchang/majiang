@@ -174,6 +174,8 @@ async def test_host_can_end_game_early(s5_env):
         assert finished["data"]["aborted"] is True
         assert finished["data"]["ended_by_seat"] == ownerSeat
         assert len(finished["data"]["scores"]) == 4
+        # 整场结清：还没打过一局，四家净分全 0，不该产生任何付款关系
+        assert finished["data"]["transfers"] == []
 
         # 房态清空：不会留着半局没人能动的牌（收尾后房间状态统一是 closed）
         assert actor.status == "closed"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Loader2 } from 'lucide-vue-next'
 
+import SettleUpList from '../../../components/table/SettleUpList.vue'
 import type { GameFinished } from '../../../stores/game'
 import type { JoinRequest } from '../../../types'
 
@@ -160,6 +161,7 @@ const emit = defineEmits<{
           </span>
         </div>
       </div>
+      <SettleUpList :transfers="finished.transfers" compact />
       <button
         type="button"
         class="mj-press btn-gold mt-5 min-h-[46px] w-full rounded-xl text-sm font-semibold"

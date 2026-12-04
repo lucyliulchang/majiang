@@ -10,6 +10,7 @@ import HandTiles from '../components/table/HandTiles.vue'
 import PlayerSeat from '../components/table/PlayerSeat.vue'
 import ResultModal from '../components/table/ResultModal.vue'
 import ScoreBoard from '../components/table/ScoreBoard.vue'
+import SettleUpList from '../components/table/SettleUpList.vue'
 import SpectatePanel from '../components/table/SpectatePanel.vue'
 import Tile from '../components/table/Tile.vue'
 import TurnTimer from '../components/table/TurnTimer.vue'
@@ -930,6 +931,7 @@ const dealerName = computed(() => {
             </span>
           </div>
         </div>
+        <SettleUpList :transfers="game.finished.transfers" />
         <button type="button" class="btn-gold mt-5 w-full rounded-lg py-2.5 text-sm font-semibold" @click="backToLobby">
           回到大厅
         </button>
